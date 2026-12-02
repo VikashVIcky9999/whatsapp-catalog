@@ -47,7 +47,8 @@ Fix warnings on the website, or with a line in `overrides.csv`.
 
 ## Add or remove stays
 
-Edit `urls.txt` and run again. Only the URLs in that file go in the catalog.
+Edit `urls.txt` and run again. Only the URLs in that file go in the CSV. Removing a URL stops updates for that stay
+but does not delete it from the WhatsApp catalog (see step 4 below).
 
 ```text
 # Chikmagalur
@@ -155,8 +156,10 @@ To add or remove stays, you can edit `urls.txt` directly on github.com (pencil i
 5. Currency **INR**. Name the feed, e.g. "Sahyadri Stays website".
 6. Upload, then check **Catalog → Items** and **Data sources → (your feed) → Issues**.
 
-When a stay is removed from `urls.txt`, it disappears from the CSV. With a scheduled feed that *replaces* the catalog,
-Meta deletes it on the next fetch. If your feed is set to *update only*, delete the item by hand in Commerce Manager.
+This feed uses an **Update schedule only** (no Replace schedule; check the feed's **Settings** tab), so Meta never
+deletes items. A stay removed from `urls.txt` stays in the catalog with its last details but is no longer refreshed.
+To really delete a stay, remove it from `urls.txt` **and** delete it in Commerce Manager → **Catalog → Items**.
+(Adding a Replace schedule would instead delete every item that is not in the CSV.)
 
 ### 5. Show the catalog in WhatsApp
 
