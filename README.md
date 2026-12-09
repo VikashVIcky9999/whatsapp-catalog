@@ -9,6 +9,8 @@ Turns selected stay pages from sahyadristays.com into a Meta catalog feed
 | `overrides.csv` | Hand fixes: `url,title,price,description,image_link`. A filled cell replaces the scraped value. |
 | `build_catalog.py` | Run this. |
 | `stay_parser.py` | Reads a stay page (name, prices, location, sections, images). |
+| `aliases.py` | Makes the replacement name shown to customers (synonym list lives here). |
+| `ids.csv` | Permanent item code per stay (`SS-0001`, …). Filled in automatically; don't renumber. |
 | `output/whatsapp_catalog.csv` | The feed for Meta Commerce Manager. |
 | `output/preview.md` | Every stay's title, price, image and full description, for checking before upload. |
 
@@ -71,6 +73,23 @@ https://sahyadristays.com/stays/resort/the-last-resort-chikmagalur,,1800,,
 - `description`: use `\n` for a line break, or Alt+Enter inside an Excel cell.
 - If you edit in Excel, save as **CSV UTF-8**. Plain "CSV" loses emoji and ₹.
 - URLs match even with or without `www.`, a trailing `/` or `utm_` parameters.
+
+## Hiding the real stay name
+
+Customers never see a stay's real name or page:
+
+- **Item code:** each stay gets a permanent code (`SS-0001`, …) stored in `ids.csv`. New stays get the next number.
+  Never edit or renumber codes: a new code creates a new catalog item, and the old one stays until deleted by hand.
+- **Title:** the name's words are swapped for synonyms; the destination is kept.
+  "The Last Resort - Chikmagalur" → "The Final Resort - Chikmagalur". Words with no synonym (proper names)
+  get a generic word, e.g. "Doddamane Homestay" → "Wildwood Homestay". Add words to `SYNONYMS` in `aliases.py`.
+- **Description:** every form of the real name (including misspellings of proper names) is replaced with the alias.
+  If any trace may remain, the log shows a `real name may still show` warning.
+- **Link:** every item links to https://sahyadristays.com.
+- **Don't like an alias?** Put your own name in the `title` column of `overrides.csv`. The description then uses it too.
+
+The repo is public, and `urls.txt` and `ids.csv` map each code to its stay page. Customers don't see the repo URL,
+but anyone who finds it could look up a code.
 
 ## Description format
 

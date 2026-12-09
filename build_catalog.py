@@ -6,6 +6,10 @@ Reads   urls.txt        one stay URL per line (# comments and blank lines ignore
         overrides.csv   optional hand-fixes: url,title,price,description,image_link
 Writes  output/whatsapp_catalog.csv
         output/preview.md
+        ids.csv         permanent short code (SS-0001, ...) per stay URL; new stays get the next number
+
+Customers never see a stay's real name or page: the title is a synonym alias (see aliases.py), the real name is
+replaced in the description, and every item links to the homepage.
 """
 
 import csv
@@ -18,11 +22,15 @@ from urllib.parse import urlsplit
 
 import requests
 
+from aliases import hide_name, leftover_name_words, make_alias
 from stay_parser import format_description, inr, parse_price, parse_stay, slug_from_url, strip_utm
 
 HERE = Path(__file__).resolve().parent
 URLS_FILE = HERE / "urls.txt"
 OVERRIDES_FILE = HERE / "overrides.csv"
+IDS_FILE = HERE / "ids.csv"
+ID_PREFIX = "SS-"
+ITEM_LINK = "https://sahyadristays.com"   # every item links here, never to the stay's own page
 OUTPUT_DIR = HERE / "output"
 FEED_FILE = OUTPUT_DIR / "whatsapp_catalog.csv"
 PREVIEW_FILE = OUTPUT_DIR / "preview.md"
@@ -132,11 +140,38 @@ def read_overrides():
 
 
 def read_previous_feed():
-    """Rows of the last successful build, keyed by normalized link."""
+    """Rows of the last successful build, keyed by id."""
     if not FEED_FILE.exists():
         return {}
     with FEED_FILE.open(newline="", encoding="utf-8") as f:
-        return {norm_url(r["link"]): r for r in csv.DictReader(f) if r.get("link")}
+        return {r["id"]: r for r in csv.DictReader(f) if r.get("id")}
+
+
+def assign_ids(urls):
+    """{norm_url: 'SS-0001', ...}. Codes are permanent: stored in ids.csv and never reused or renumbered,
+    so a stay keeps its catalog item even if urls.txt is reordered or the stay is removed and added back."""
+    ids = {}
+    if IDS_FILE.exists():
+        with IDS_FILE.open(newline="", encoding="utf-8-sig") as f:
+            for row in csv.DictReader(f):
+                if row.get("url") and row.get("id"):
+                    ids[norm_url(row["url"])] = (row["url"], row["id"].strip())
+    numbers = [int(m.group(1)) for _, code in ids.values() if (m := re.search(r"(\d+)$", code))]
+    next_number = max(numbers, default=0) + 1
+    added = False
+    for url in urls:
+        key = norm_url(url)
+        if key not in ids:
+            ids[key] = (strip_utm(url), f"{ID_PREFIX}{next_number:04d}")
+            log.info("New stay code %s for %s", ids[key][1], strip_utm(url))
+            next_number += 1
+            added = True
+    if added or not IDS_FILE.exists():
+        with IDS_FILE.open("w", newline="", encoding="utf-8") as f:
+            writer = csv.writer(f)
+            writer.writerow(["url", "id"])
+            writer.writerows(sorted(ids.values(), key=lambda r: r[1]))
+    return {key: code for key, (_, code) in ids.items()}
 
 
 # ---------------------------------------------------------------- images
@@ -206,7 +241,7 @@ def check_stay(stay, warn):
         warn("no location found in Stay Overview")
 
 
-def build_row(url, stay, override, http, warn):
+def build_row(url, code, stay, override, http, warn):
     check_stay(stay, warn)
 
     prices = [p for p, _ in stay["pricing"]]
@@ -224,14 +259,22 @@ def build_row(url, stay, override, http, warn):
         else:
             warn("no usable image found")
 
+    # The real stay name must never reach customers: alias in the title, alias in the description.
+    alias = override.get("title") or make_alias(stay["title"])
+    description = hide_name(override.get("description", "").replace("\\n", "\n") or format_description(stay),
+                            stay["title"], alias)
+    leftovers = leftover_name_words(f"{alias}\n{description}", stay["title"])
+    if leftovers:
+        warn(f"real name may still show ({', '.join(leftovers)}); set a title/description in overrides.csv")
+
     row = {
-        "id": stay["id"] or slug_from_url(url),
-        "title": stay["title"][:MAX_TITLE],
-        "description": fit_description(format_description(stay)),
+        "id": code,
+        "title": alias[:MAX_TITLE],
+        "description": fit_description(description),
         "availability": "in stock",
         "condition": "new",
         "price": price,
-        "link": strip_utm(url),
+        "link": ITEM_LINK,
         "image_link": image,
         "additional_image_link": "",
         "brand": BRAND,
@@ -241,18 +284,16 @@ def build_row(url, stay, override, http, warn):
         "custom_label_1": stay["destination"],
     }
 
-    # Hand-made fixes from overrides.csv win over scraped values.
+    # Hand-made fixes from overrides.csv win over scraped values (title/description are applied above).
     for key, value in override.items():
         if key == "price":
             value = normalize_price(value)
             if not value:
                 warn(f"override price {override['price']!r} is not a number; ignored")
                 continue
-        elif key == "title":
-            value = value[:MAX_TITLE]
-        elif key == "description":
-            value = fit_description(value.replace("\\n", "\n"))
-        row[key] = value
+            row[key] = value
+        elif key == "image_link":
+            row[key] = value
         log.info("  override applied: %s", key)
 
     if override.get("image_link") and not is_jpg_png(row["image_link"]):
@@ -284,6 +325,7 @@ def write_preview(rows, warnings):
     for row in rows:
         lines += [
             f"## {row['title']}", "",
+            f"- **Code:** {row['id']} (stay page: see ids.csv)",
             f"- **Price:** {row['price'] or '⚠️ MISSING'}",
             f"- **Link:** {row['link']}",
             f"- **Image:** {row['image_link'] or '⚠️ MISSING'}",
@@ -297,9 +339,9 @@ def write_preview(rows, warnings):
             f"- **Description length:** {len(row['description'])} characters",
             "",
         ]
-        for w in warnings.get(row["link"], []):
+        for w in warnings.get(row["id"], []):
             lines.append(f"> ⚠️ {w}")
-        if warnings.get(row["link"]):
+        if warnings.get(row["id"]):
             lines.append("")
         lines += ["```text", row["description"], "```", "", "---", ""]
     PREVIEW_FILE.write_text("\n".join(lines), encoding="utf-8")
@@ -318,15 +360,16 @@ def main():
         sys.exit("urls.txt has no URLs.")
     overrides = read_overrides()
     previous = read_previous_feed()
+    ids = assign_ids(urls)
     http = PoliteSession()
 
     rows, warnings, failed = [], {}, 0
     for i, url in enumerate(urls, 1):
-        link = strip_utm(url)
-        log.info("[%d/%d] %s", i, len(urls), link)
-        page_warnings = warnings.setdefault(link, [])
+        code = ids[norm_url(url)]
+        log.info("[%d/%d] %s %s", i, len(urls), code, strip_utm(url))
+        page_warnings = warnings.setdefault(code, [])
 
-        def warn(msg, _list=page_warnings, _id=slug_from_url(url)):
+        def warn(msg, _list=page_warnings, _id=f"{code} {slug_from_url(url)}"):
             _list.append(msg)
             log.warning("  %s: %s", _id, msg)
 
@@ -335,10 +378,10 @@ def main():
             stay = parse_stay(html, url)
             if not stay["title"]:
                 raise ValueError("no stay name (H1) found; is this a stay page?")
-            rows.append(build_row(url, stay, overrides.get(norm_url(url), {}), http, warn))
+            rows.append(build_row(url, code, stay, overrides.get(norm_url(url), {}), http, warn))
         except Exception as e:  # keep going; one bad page must not break the feed
             failed += 1
-            old = previous.get(norm_url(url))
+            old = previous.get(code)
             if old:
                 warn(f"could not fetch/parse ({e}); keeping the row from the previous build")
                 rows.append({k: old.get(k, "") for k in FEED_COLUMNS})
