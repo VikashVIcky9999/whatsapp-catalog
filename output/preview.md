@@ -1,6 +1,6 @@
 # WhatsApp catalog preview
 
-2 stays. Generated 2026-12-16 11:53.
+2 stays. Generated 2026-12-17 06:25.
 
 ## West Vale Homestay - Sakleshpur
 
@@ -51,7 +51,7 @@ West Vale Homestay in Sakleshpur is an accommodation option for couples, familie
 
 - **Type / destination:** Resort / Chikmagalur
 - **Extra images:** 10
-- **Description length:** 1130 characters
+- **Description length:** 1472 characters
 
 > ⚠️ conflicting prices: 'Starting from' says Rs. 2,250 but lowest package price is Rs. 1,950 (feed uses 1,950)
 
@@ -64,8 +64,7 @@ The Final Resort is a cottage resort at the foothills of Kemmangundi in Chikmaga
 
 *Pricing:*
 
-- Rs. 1,950 (Breakfast and Dinner)
-- Rs. 2,250 (All Meals)
+- Rs. 1,950 (The Final Resort is a cottage resort at the foothills of Kemmangundi, Chikmagalur, about 29 km from Chikmagalur town and close to Hebbe Falls. Stays start at with breakfast and dinner, or with all three buffet meals. The resort offers a swimming pool, campfire with music, Wi-Fi, and indoor and outdoor games like volleyball, cricket and table tennis. It suits groups of 2 to 38 guests.)
 
 *Inclusions:*
 
